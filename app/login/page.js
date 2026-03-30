@@ -16,10 +16,13 @@ export default function LoginPage() {
     setError(null);
     
     try {
+      // Use the public base URL for the redirect
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin;
+      
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/dashboard`,
+          redirectTo: `${baseUrl}/auth/callback?next=/dashboard`,
         },
       });
       
@@ -32,6 +35,15 @@ export default function LoginPage() {
       setIsLoading(false);
     }
   };
+  
+  // Check for error in URL params
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const errorParam = params.get('error');
+    if (errorParam) {
+      setError(`Login failed: ${errorParam.replace(/_/g, ' ')}`);
+    }
+  }, []);
 
   return (
     <div className="min-h-screen bg-cream flex items-center justify-center px-4">
