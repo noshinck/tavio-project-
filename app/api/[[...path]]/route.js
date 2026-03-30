@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
 import { v4 as uuidv4 } from 'uuid';
-import clientPromise from '@/lib/mongodb';
+import { createClient } from '@supabase/supabase-js';
 
-const DB_NAME = process.env.DB_NAME || 'tavio';
-
-// Helper to get database
-async function getDb() {
-  const client = await clientPromise;
-  return client.db(DB_NAME);
-}
+// Initialize Supabase client for server-side operations
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+);
 
 // Helper for CORS headers
 function corsHeaders() {
@@ -43,12 +41,15 @@ export async function GET(request, { params }) {
     // GET /api/cards/:cardId
     if (path[0] === 'cards' && path.length === 2) {
       const cardId = path[1];
-      const db = await getDb();
       
       // Find the card
-      const card = await db.collection('cards').findOne({ card_uid: cardId });
+      const { data: card, error: cardError } = await supabase
+        .from('cards')
+        .select('*')
+        .eq('card_uid', cardId)
+        .single();
       
-      if (!card) {
+      if (cardError || !card) {
         return NextResponse.json(
           { error: 'Card not found' },
           { status: 404, headers: corsHeaders() }
@@ -69,16 +70,33 @@ export async function GET(request, { params }) {
         );
       }
       
-      // Get user and profile
-      const user = await db.collection('users').findOne({ id: card.user_id });
-      const profile = await db.collection('profiles').findOne({ user_id: card.user_id });
-      const links = await db.collection('profile_links').find({ profile_id: profile?.id }).toArray();
+      // Get user
+      const { data: user } = await supabase
+        .from('users')
+        .select('full_name, avatar_url')
+        .eq('id', card.user_id)
+        .single();
+      
+      // Get profile
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', card.user_id)
+        .single();
+      
+      // Get links
+      const { data: links } = await supabase
+        .from('profile_links')
+        .select('platform, value, label, is_active')
+        .eq('profile_id', profile?.id)
+        .eq('is_active', true)
+        .order('display_order');
       
       // Log the scan
-      await db.collection('card_scans').insertOne({
+      await supabase.from('card_scans').insert({
         id: uuidv4(),
         card_uid: cardId,
-        scanned_at: new Date(),
+        scanned_at: new Date().toISOString(),
         method: 'direct',
       });
       
@@ -98,12 +116,7 @@ export async function GET(request, { params }) {
           theme: profile.theme || 'dark',
           is_public: profile.is_public,
         } : null,
-        links: links.map(l => ({
-          platform: l.platform,
-          value: l.value,
-          label: l.label,
-          is_active: l.is_active,
-        })),
+        links: links || [],
       }, { headers: corsHeaders() });
     }
 
@@ -111,29 +124,35 @@ export async function GET(request, { params }) {
     // GET /api/users/:userId/cards
     if (path[0] === 'users' && path[2] === 'cards') {
       const userId = path[1];
-      const db = await getDb();
-      const cards = await db.collection('cards').find({ user_id: userId }).toArray();
       
-      return NextResponse.json(cards, { headers: corsHeaders() });
+      const { data: cards } = await supabase
+        .from('cards')
+        .select('*')
+        .eq('user_id', userId);
+      
+      return NextResponse.json(cards || [], { headers: corsHeaders() });
     }
 
     // Get card analytics
     // GET /api/cards/:cardId/analytics
     if (path[0] === 'cards' && path[2] === 'analytics') {
       const cardId = path[1];
-      const db = await getDb();
       
-      const scans = await db.collection('card_scans')
-        .find({ card_uid: cardId })
-        .sort({ scanned_at: -1 })
-        .limit(100)
-        .toArray();
+      const { data: scans } = await supabase
+        .from('card_scans')
+        .select('*')
+        .eq('card_uid', cardId)
+        .order('scanned_at', { ascending: false })
+        .limit(100);
       
-      const totalScans = await db.collection('card_scans').countDocuments({ card_uid: cardId });
+      const { count: totalScans } = await supabase
+        .from('card_scans')
+        .select('*', { count: 'exact', head: true })
+        .eq('card_uid', cardId);
       
       return NextResponse.json({
-        total_scans: totalScans,
-        recent_scans: scans,
+        total_scans: totalScans || 0,
+        recent_scans: scans || [],
       }, { headers: corsHeaders() });
     }
 
@@ -161,28 +180,38 @@ export async function POST(request, { params }) {
     // Activate a card
     // POST /api/cards/activate
     if (pathString === 'cards/activate') {
-      const { cardId, fullName, jobTitle, company, location, bio, links, theme } = body;
-      const db = await getDb();
+      const { cardId, userId, fullName, jobTitle, company, location, bio, links, theme } = body;
+      const now = new Date().toISOString();
       
-      // Create or get user (simplified - in production use Supabase Auth)
-      const userId = uuidv4();
-      const now = new Date();
+      let finalUserId = userId;
       
-      await db.collection('users').insertOne({
-        id: userId,
-        email: `${cardId}@tavio.in`, // Placeholder
-        full_name: fullName,
-        avatar_url: null,
-        plan: 'free',
-        created_at: now,
-        updated_at: now,
-      });
+      // If no userId provided, create a temporary user
+      if (!finalUserId) {
+        finalUserId = uuidv4();
+        await supabase.from('users').insert({
+          id: finalUserId,
+          email: `${cardId}@tavio.temp`,
+          full_name: fullName,
+          avatar_url: null,
+          plan: 'free',
+          created_at: now,
+          updated_at: now,
+        });
+      } else {
+        // Update existing user's name if provided
+        if (fullName) {
+          await supabase
+            .from('users')
+            .update({ full_name: fullName, updated_at: now })
+            .eq('id', finalUserId);
+        }
+      }
       
       // Create profile
       const profileId = uuidv4();
-      await db.collection('profiles').insertOne({
+      await supabase.from('profiles').insert({
         id: profileId,
-        user_id: userId,
+        user_id: finalUserId,
         bio: bio || '',
         job_title: jobTitle || '',
         company: company || '',
@@ -208,32 +237,35 @@ export async function POST(request, { params }) {
           }));
         
         if (linkDocs.length > 0) {
-          await db.collection('profile_links').insertMany(linkDocs);
+          await supabase.from('profile_links').insert(linkDocs);
         }
       }
       
-      // Update or create card
-      const existingCard = await db.collection('cards').findOne({ card_uid: cardId });
+      // Check if card exists
+      const { data: existingCard } = await supabase
+        .from('cards')
+        .select('id')
+        .eq('card_uid', cardId)
+        .single();
       
       if (existingCard) {
-        await db.collection('cards').updateOne(
-          { card_uid: cardId },
-          {
-            $set: {
-              user_id: userId,
-              status: 'active',
-              claimed_at: now,
-            }
-          }
-        );
+        // Update existing card
+        await supabase
+          .from('cards')
+          .update({
+            user_id: finalUserId,
+            status: 'active',
+            claimed_at: now,
+          })
+          .eq('card_uid', cardId);
       } else {
-        // Create new card entry for demo purposes
-        await db.collection('cards').insertOne({
+        // Create new card entry
+        await supabase.from('cards').insert({
           id: uuidv4(),
-          card_uid: cardId || 'demo',
-          user_id: userId,
+          card_uid: cardId || `demo-${uuidv4().slice(0, 8)}`,
+          user_id: finalUserId,
           status: 'active',
-          batch_id: 'demo-batch',
+          batch_id: 'manual',
           claimed_at: now,
           created_at: now,
         });
@@ -250,7 +282,7 @@ export async function POST(request, { params }) {
     // POST /api/cards
     if (pathString === 'cards') {
       const { card_uid, batch_id } = body;
-      const db = await getDb();
+      const now = new Date().toISOString();
       
       const card = {
         id: uuidv4(),
@@ -259,10 +291,10 @@ export async function POST(request, { params }) {
         status: 'unclaimed',
         batch_id: batch_id || 'default',
         claimed_at: null,
-        created_at: new Date(),
+        created_at: now,
       };
       
-      await db.collection('cards').insertOne(card);
+      await supabase.from('cards').insert(card);
       
       return NextResponse.json(card, { headers: corsHeaders() });
     }
@@ -271,17 +303,16 @@ export async function POST(request, { params }) {
     // POST /api/profiles/:profileId
     if (path[0] === 'profiles' && path.length === 2) {
       const profileId = path[1];
-      const db = await getDb();
       
       const updateData = {
         ...body,
-        updated_at: new Date(),
+        updated_at: new Date().toISOString(),
       };
       
-      await db.collection('profiles').updateOne(
-        { id: profileId },
-        { $set: updateData }
-      );
+      await supabase
+        .from('profiles')
+        .update(updateData)
+        .eq('id', profileId);
       
       return NextResponse.json({ success: true }, { headers: corsHeaders() });
     }
@@ -313,9 +344,11 @@ export async function DELETE(request, { params }) {
     // DELETE /api/profile-links/:linkId
     if (path[0] === 'profile-links' && path.length === 2) {
       const linkId = path[1];
-      const db = await getDb();
       
-      await db.collection('profile_links').deleteOne({ id: linkId });
+      await supabase
+        .from('profile_links')
+        .delete()
+        .eq('id', linkId);
       
       return NextResponse.json({ success: true }, { headers: corsHeaders() });
     }
