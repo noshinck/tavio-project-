@@ -2,231 +2,240 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { User, CreditCard, BarChart3, Settings, LogOut, ExternalLink, Plus } from 'lucide-react';
+import { TrendingUp, Eye, CheckCircle, Zap, Edit, Plus, Share2, Linkedin, Phone, Mail } from 'lucide-react';
 
-export default function DashboardPage() {
+export default function DashboardHome() {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [cards, setCards] = useState([]);
+  const [stats, setStats] = useState({
+    totalTaps: 0,
+    weeklyTaps: 0,
+    profileViews: 0,
+    completion: 0,
+  });
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
   const supabase = createClient();
 
   useEffect(() => {
-    const getUser = async () => {
+    const fetchData = async () => {
       const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) {
-        router.push('/login');
-        return;
-      }
+      if (!user) return;
       
       setUser(user);
-      
-      // Fetch user's profile from our table
-      const { data: userData } = await supabase
-        .from('users')
+
+      // Fetch user profile
+      const { data: profileData } = await supabase
+        .from('profiles')
         .select('*')
-        .eq('id', user.id)
+        .eq('user_id', user.id)
         .single();
       
-      if (userData) {
-        setProfile(userData);
-      }
-      
+      setProfile(profileData);
+
       // Fetch user's cards
       const { data: cardsData } = await supabase
         .from('cards')
         .select('*')
         .eq('user_id', user.id);
       
-      if (cardsData) {
-        setCards(cardsData);
+      setCards(cardsData || []);
+
+      // Get all card UIDs for this user
+      const cardUids = cardsData?.map(c => c.card_uid) || [];
+
+      // Fetch total taps
+      if (cardUids.length > 0) {
+        const { count: totalTaps } = await supabase
+          .from('card_scans')
+          .select('*', { count: 'exact', head: true })
+          .in('card_uid', cardUids);
+
+        // Fetch weekly taps
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        
+        const { count: weeklyTaps } = await supabase
+          .from('card_scans')
+          .select('*', { count: 'exact', head: true })
+          .in('card_uid', cardUids)
+          .gte('scanned_at', weekAgo.toISOString());
+
+        // Calculate profile completion
+        let completion = 0;
+        if (profileData) {
+          const fields = ['bio', 'job_title', 'company', 'location'];
+          const filledFields = fields.filter(f => profileData[f] && profileData[f].length > 0);
+          completion = Math.round((filledFields.length / fields.length) * 100);
+        }
+
+        setStats({
+          totalTaps: totalTaps || 0,
+          weeklyTaps: weeklyTaps || 0,
+          profileViews: totalTaps || 0,
+          completion,
+        });
       }
-      
+
       setLoading(false);
     };
-    
-    getUser();
+
+    fetchData();
   }, []);
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push('/');
+  const handleShare = async () => {
+    const card = cards.find(c => c.status === 'active');
+    if (card) {
+      const url = `${window.location.origin}/c/${card.card_uid}`;
+      if (navigator.share) {
+        await navigator.share({ title: 'My Tavio Profile', url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        alert('Profile link copied to clipboard!');
+      }
+    }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-cream flex items-center justify-center">
-        <div className="animate-pulse">
-          <div className="font-display text-2xl text-ink">
-            TAVIO<span className="text-tavio-green">.</span>
-          </div>
+      <div className="flex items-center justify-center h-64">
+        <div className="animate-pulse font-display text-xl text-ink">
+          Loading...
         </div>
       </div>
     );
   }
 
+  const activeCard = cards.find(c => c.status === 'active');
+
   return (
-    <div className="min-h-screen bg-cream">
-      {/* Navigation */}
-      <nav className="bg-white border-b border-[rgba(0,0,0,0.09)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Link href="/" className="font-display text-xl text-ink">
-              TAVIO<span className="text-tavio-green">.</span>
-            </Link>
-            <div className="flex items-center gap-4">
-              <span className="font-body text-sm text-slate hidden sm:inline">
-                {profile?.email || user?.email}
-              </span>
-              <button
-                onClick={handleLogout}
-                className="p-2 text-slate hover:text-ink transition-colors"
-                title="Log out"
-              >
-                <LogOut size={20} />
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+    <div>
+      <h1 className="font-display text-2xl md:text-3xl text-ink mb-6">
+        Dashboard
+      </h1>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Welcome Section */}
-        <div className="mb-8">
-          <h1 className="font-display text-3xl text-ink mb-2">
-            Welcome{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}
-          </h1>
-          <p className="font-body-light text-slate">
-            Manage your Tavio cards and profile
-          </p>
+      {/* Metrics Grid */}
+      <div className="grid grid-cols-2 gap-4 mb-8">
+        <div className="bg-white p-5 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
+          <div className="flex items-center gap-2 mb-2">
+            <Zap size={18} className="text-tavio-green" />
+            <span className="font-body text-sm text-slate">Total Taps</span>
+          </div>
+          <p className="font-display text-3xl text-ink">{stats.totalTaps}</p>
         </div>
 
-        {/* Quick Stats */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
-            <div className="flex items-center gap-3 mb-2">
-              <CreditCard size={20} className="text-tavio-green" />
-              <span className="font-body text-sm text-slate">Active Cards</span>
-            </div>
-            <p className="font-display text-3xl text-ink">{cards.filter(c => c.status === 'active').length}</p>
+        <div className="bg-white p-5 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
+          <div className="flex items-center gap-2 mb-2">
+            <TrendingUp size={18} className="text-tavio-green" />
+            <span className="font-body text-sm text-slate">This Week</span>
           </div>
-          <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
-            <div className="flex items-center gap-3 mb-2">
-              <BarChart3 size={20} className="text-tavio-green" />
-              <span className="font-body text-sm text-slate">Total Taps</span>
-            </div>
-            <p className="font-display text-3xl text-ink">0</p>
-          </div>
-          <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
-            <div className="flex items-center gap-3 mb-2">
-              <User size={20} className="text-tavio-green" />
-              <span className="font-body text-sm text-slate">Profile Views</span>
-            </div>
-            <p className="font-display text-3xl text-ink">0</p>
-          </div>
-          <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
-            <div className="flex items-center gap-3 mb-2">
-              <Settings size={20} className="text-tavio-green" />
-              <span className="font-body text-sm text-slate">Plan</span>
-            </div>
-            <p className="font-display text-xl text-ink capitalize">{profile?.plan || 'Free'}</p>
-          </div>
+          <p className="font-display text-3xl text-ink">{stats.weeklyTaps}</p>
         </div>
 
-        {/* Cards Section */}
-        <div className="bg-white rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
-          <div className="p-6 border-b border-[rgba(0,0,0,0.09)] flex items-center justify-between">
-            <h2 className="font-display text-xl text-ink">Your Cards</h2>
-            <Link
-              href="/shop"
-              className="font-body text-sm text-tavio-green hover:text-tavio-green-light flex items-center gap-1"
-            >
-              <Plus size={16} />
-              Get a card
-            </Link>
+        <div className="bg-white p-5 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
+          <div className="flex items-center gap-2 mb-2">
+            <Eye size={18} className="text-tavio-green" />
+            <span className="font-body text-sm text-slate">Profile Views</span>
           </div>
-          
-          {cards.length === 0 ? (
-            <div className="p-12 text-center">
-              <CreditCard size={48} className="text-gray-300 mx-auto mb-4" />
-              <h3 className="font-display text-lg text-ink mb-2">No cards yet</h3>
-              <p className="font-body-light text-slate mb-6">
-                Get your first Tavio card to start networking smarter
-              </p>
-              <Link
-                href="/shop"
-                className="btn-primary inline-flex items-center gap-2"
-              >
-                Get your card
-              </Link>
-            </div>
-          ) : (
-            <div className="divide-y divide-[rgba(0,0,0,0.09)]">
-              {cards.map((card) => (
-                <div key={card.id} className="p-6 flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-8 bg-tavio-green rounded flex items-center justify-center">
-                      <span className="font-display text-xs text-white">NFC</span>
-                    </div>
-                    <div>
-                      <p className="font-body text-ink">{card.card_uid}</p>
-                      <p className="font-body-light text-sm text-slate capitalize">{card.status}</p>
+          <p className="font-display text-3xl text-ink">{stats.profileViews}</p>
+        </div>
+
+        <div className="bg-white p-5 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
+          <div className="flex items-center gap-2 mb-2">
+            <CheckCircle size={18} className="text-tavio-green" />
+            <span className="font-body text-sm text-slate">Completion</span>
+          </div>
+          <p className="font-display text-3xl text-ink">{stats.completion}%</p>
+        </div>
+      </div>
+
+      {/* Card Preview */}
+      {activeCard && profile && (
+        <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow mb-8">
+          <h2 className="font-display text-lg text-ink mb-4">Your Card Preview</h2>
+          <div className="flex justify-center">
+            <div className="w-64">
+              <div className={`rounded-2xl overflow-hidden ${
+                profile.theme === 'light' ? 'bg-cream' : 
+                profile.theme === 'forest' ? 'bg-tavio-green' : 'bg-ink'
+              }`}>
+                {/* Cover */}
+                <div className="h-12" style={{ backgroundColor: profile.cover_color || '#2A5C45' }}></div>
+                <div className="px-4 pb-4">
+                  {/* Avatar */}
+                  <div className="flex justify-center -mt-6 mb-2">
+                    <div className="w-12 h-12 rounded-full bg-tavio-green-pale border-2 flex items-center justify-center"
+                      style={{ borderColor: profile.theme === 'light' ? '#FAFAF8' : '#111111' }}>
+                      <span className="font-display text-sm text-tavio-green">
+                        {profile.job_title?.charAt(0) || 'T'}
+                      </span>
                     </div>
                   </div>
-                  <Link
-                    href={`/c/${card.card_uid}`}
-                    className="text-tavio-green hover:text-tavio-green-light"
-                    target="_blank"
-                  >
-                    <ExternalLink size={18} />
-                  </Link>
+                  <p className={`font-display text-sm text-center mb-0.5 ${
+                    profile.theme === 'light' ? 'text-ink' : 'text-white'
+                  }`}>
+                    {profile.job_title || 'Your Name'}
+                  </p>
+                  <p className={`font-body-light text-xs text-center mb-2 ${
+                    profile.theme === 'light' ? 'text-slate' : 'text-gray-400'
+                  }`}>
+                    {profile.company || 'Company'}
+                  </p>
+                  {/* Mini links */}
+                  <div className="space-y-1">
+                    {[Linkedin, Phone, Mail].map((Icon, i) => (
+                      <div key={i} className={`w-full py-1.5 rounded flex items-center justify-center ${
+                        profile.theme === 'light' ? 'bg-gray-100' : 'bg-white/10'
+                      }`}>
+                        <Icon size={12} className={profile.theme === 'light' ? 'text-ink' : 'text-white'} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              </div>
             </div>
-          )}
+          </div>
+          <div className="text-center mt-4">
+            <Link
+              href={`/c/${activeCard.card_uid}`}
+              target="_blank"
+              className="font-body text-sm text-tavio-green hover:underline"
+            >
+              View full profile →
+            </Link>
+          </div>
         </div>
+      )}
 
-        {/* Quick Links */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-8">
+      {/* Quick Actions */}
+      <div className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow">
+        <h2 className="font-display text-lg text-ink mb-4">Quick Actions</h2>
+        <div className="grid grid-cols-3 gap-3">
           <Link
             href="/dashboard/profile"
-            className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow hover:border-tavio-green transition-colors group"
+            className="flex flex-col items-center gap-2 p-4 rounded-lg bg-tavio-green-pale hover:bg-tavio-green hover:text-white transition-colors group"
           >
-            <User size={24} className="text-tavio-green mb-3" />
-            <h3 className="font-display text-lg text-ink mb-1">Edit Profile</h3>
-            <p className="font-body-light text-sm text-slate">Update your details</p>
+            <Edit size={24} className="text-tavio-green group-hover:text-white" />
+            <span className="font-body text-sm text-center">Edit Profile</span>
           </Link>
           <Link
             href="/dashboard/links"
-            className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow hover:border-tavio-green transition-colors group"
+            className="flex flex-col items-center gap-2 p-4 rounded-lg bg-tavio-green-pale hover:bg-tavio-green hover:text-white transition-colors group"
           >
-            <ExternalLink size={24} className="text-tavio-green mb-3" />
-            <h3 className="font-display text-lg text-ink mb-1">Manage Links</h3>
-            <p className="font-body-light text-sm text-slate">Add or edit your links</p>
+            <Plus size={24} className="text-tavio-green group-hover:text-white" />
+            <span className="font-body text-sm text-center">Add Link</span>
           </Link>
-          <Link
-            href="/dashboard/analytics"
-            className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow hover:border-tavio-green transition-colors group"
+          <button
+            onClick={handleShare}
+            disabled={!activeCard}
+            className="flex flex-col items-center gap-2 p-4 rounded-lg bg-tavio-green-pale hover:bg-tavio-green hover:text-white transition-colors group disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <BarChart3 size={24} className="text-tavio-green mb-3" />
-            <h3 className="font-display text-lg text-ink mb-1">Analytics</h3>
-            <p className="font-body-light text-sm text-slate">See your tap stats</p>
-          </Link>
-          <Link
-            href="/dashboard/settings"
-            className="bg-white p-6 rounded-lg border border-[rgba(0,0,0,0.09)] card-shadow hover:border-tavio-green transition-colors group"
-          >
-            <Settings size={24} className="text-tavio-green mb-3" />
-            <h3 className="font-display text-lg text-ink mb-1">Settings</h3>
-            <p className="font-body-light text-sm text-slate">Account settings</p>
-          </Link>
+            <Share2 size={24} className="text-tavio-green group-hover:text-white" />
+            <span className="font-body text-sm text-center">Share Profile</span>
+          </button>
         </div>
-      </main>
+      </div>
     </div>
   );
 }
