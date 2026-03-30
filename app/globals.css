@@ -1,0 +1,180 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@300;400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* TAVIO Brand Colors */
+    --color-cream: #FAFAF8;
+    --color-ink: #111111;
+    --color-green: #2A5C45;
+    --color-green-light: #3D7A5E;
+    --color-green-pale: #EAF2EE;
+    --color-white: #FFFFFF;
+    --color-slate: #6B7280;
+    --color-border: rgba(0,0,0,0.09);
+    
+    /* shadcn mappings */
+    --background: 60 7% 97%;
+    --foreground: 0 0% 7%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 7%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 7%;
+    --primary: 153 37% 26%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 150 16% 93%;
+    --secondary-foreground: 0 0% 7%;
+    --muted: 60 7% 94%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 150 16% 93%;
+    --accent-foreground: 0 0% 7%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 0% / 0.09;
+    --input: 0 0% 0% / 0.09;
+    --ring: 153 37% 26%;
+    --radius: 0.5rem;
+    --chart-1: 153 37% 26%;
+    --chart-2: 153 30% 40%;
+    --chart-3: 153 20% 50%;
+    --chart-4: 153 15% 60%;
+    --chart-5: 153 10% 70%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  html {
+    scroll-behavior: smooth;
+  }
+  
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'Archivo', sans-serif;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer components {
+  .font-display {
+    font-family: 'Archivo Black', sans-serif;
+    font-weight: 900;
+  }
+  
+  .font-body {
+    font-family: 'Archivo', sans-serif;
+  }
+  
+  .font-body-light {
+    font-family: 'Archivo', sans-serif;
+    font-weight: 300;
+  }
+  
+  .text-tavio-green {
+    color: #2A5C45;
+  }
+  
+  .bg-tavio-green {
+    background-color: #2A5C45;
+  }
+  
+  .bg-tavio-cream {
+    background-color: #FAFAF8;
+  }
+  
+  .bg-tavio-ink {
+    background-color: #111111;
+  }
+  
+  .bg-tavio-green-pale {
+    background-color: #EAF2EE;
+  }
+  
+  .border-tavio {
+    border-color: rgba(0,0,0,0.09);
+  }
+  
+  .text-tavio-slate {
+    color: #6B7280;
+  }
+  
+  .btn-primary {
+    background-color: #2A5C45;
+    color: white;
+    font-family: 'Archivo Black', sans-serif;
+    padding: 0.75rem 1.5rem;
+    font-size: 0.875rem;
+    letter-spacing: 0.025em;
+    transition: background-color 0.2s ease;
+  }
+  
+  .btn-primary:hover {
+    background-color: #3D7A5E;
+  }
+  
+  .btn-outline {
+    border: 1px solid rgba(0,0,0,0.2);
+    background-color: transparent;
+    color: #111111;
+    font-family: 'Archivo Black', sans-serif;
+    padding: 0.75rem 1.5rem;
+    font-size: 0.875rem;
+    letter-spacing: 0.025em;
+    transition: all 0.2s ease;
+  }
+  
+  .btn-outline:hover {
+    background-color: #111111;
+    color: white;
+  }
+  
+  .card-shadow {
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  
+  .section-padding {
+    padding-top: 5rem;
+    padding-bottom: 5rem;
+  }
+  
+  @media (min-width: 768px) {
+    .section-padding {
+      padding-top: 7rem;
+      padding-bottom: 7rem;
+    }
+  }
+  
+  @media (min-width: 1024px) {
+    .section-padding {
+      padding-top: 8rem;
+      padding-bottom: 8rem;
+    }
+  }
+  
+  .fade-in {
+    animation: fadeInUp 0.6s ease-out forwards;
+  }
+  
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  .hover-tavio-green-light:hover {
+    background-color: #3D7A5E;
+  }
+}
